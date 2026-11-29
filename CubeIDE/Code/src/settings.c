@@ -80,13 +80,17 @@ void settings_interactive_save_default(void);
 #define SETTINGS_TIME_ZONE_MINUTE_POS		(11)
 #define SETTINGS_BL_LEVEL_POS				(12)
 #define SETTINGS_MUX_STATE_POS				(13)
-#define SETTINGS_MAGN_OFFSET_X_POS			(14)
-#define SETTINGS_MAGN_OFFSET_Y_POS			(15)
-#define SETTINGS_MAGN_SCALE_X_POS			(16) //2 bytes
-#define SETTINGS_MAGN_SCALE_Y_POS			(18) //2 bytes
+#define SETTINGS_MAGN_OFFSET_POS			(14)
+#define SETTINGS_MAGN_SCALE_POS			(17)
+#define SETTINGS_MAGN_FIELD_B_POS			(23)
+#define SETTINGS_MAGN_FIT_ERR_POS			(24)
+#define SETTINGS_MAGN_CAL_QUALITY_POS		(25)
+#define SETTINGS_ACC_OFFSET_POS			(26)
+#define SETTINGS_ACC_CAL_QUALITY_POS		(29)
+#define SETTINGS_MAG_DECLINATION_POS		(30)
 
 //default values:
-#define SETTINGS_INIT_FLAG_DEFAULT      	(0xAA)
+#define SETTINGS_INIT_FLAG_DEFAULT      	(0xAB)
 #define SETTINGS_DEVICE_NUMBER_DEFAULT  	(DEVICE_NUMBER_FIRST)
 #define SETTINGS_DEVICES_ON_AIR_DEFAULT		(DEVICE_NUMBER_LAST)
 #define SETTINGS_DEVICE_ID_DEFAULT 			(DEVICE_ID_FIRST_SYMBOL)
@@ -100,15 +104,11 @@ void settings_interactive_save_default(void);
 #define SETTINGS_TIME_ZONE_MINUTE_DEFAULT	(0)
 #define SETTINGS_BL_LEVEL_DEFAULT			(BL_LEVEL_LOW_AUTO_SETTING)
 #define SETTINGS_MUX_STATE_DEFAULT			(MUX_STATE_USB)
-#define SETTINGS_MAGN_OFFSET_X_DEFAULT		(0)
-#define SETTINGS_MAGN_OFFSET_Y_DEFAULT		(0)
-#define SETTINGS_MAGN_SCALE_XM_DEFAULT		(0x3f80)	//float 1.0
-#define SETTINGS_MAGN_SCALE_XL_DEFAULT		(0x0000)
-#define SETTINGS_MAGN_SCALE_YM_DEFAULT		(0x3f80)	//float 1.0
-#define SETTINGS_MAGN_SCALE_YL_DEFAULT		(0x0000)
+#define SETTINGS_FLOAT_ONE_L_POS			(0x0000)
+#define SETTINGS_FLOAT_ONE_H_POS			(0x3f80)
 
 //settings size
-#define SETTINGS_SIZE						(20) //half-words (i.e. bytes)
+#define SETTINGS_SIZE						(31) //half-words (i.e. bytes)
 
 
 
@@ -181,12 +181,22 @@ void settings_load(void)
     settings.time_zone_minute = 				settings_array[SETTINGS_TIME_ZONE_MINUTE_POS];
     settings.bl_level_opt = 					settings_array[SETTINGS_BL_LEVEL_POS];
     settings.mux_state_opt = 					settings_array[SETTINGS_MUX_STATE_POS];
-    settings.magn_offset_x =					settings_array[SETTINGS_MAGN_OFFSET_X_POS];
-    settings.magn_offset_y =					settings_array[SETTINGS_MAGN_OFFSET_Y_POS];
-    settings.magn_scale_x.as_array[0] = 		settings_array[SETTINGS_MAGN_SCALE_X_POS];
-    settings.magn_scale_x.as_array[1] = 		settings_array[SETTINGS_MAGN_SCALE_X_POS + 1];
-    settings.magn_scale_y.as_array[0] = 		settings_array[SETTINGS_MAGN_SCALE_Y_POS];
-    settings.magn_scale_y.as_array[1] = 		settings_array[SETTINGS_MAGN_SCALE_Y_POS + 1];
+    settings.magn_offset[0] = settings_array[SETTINGS_MAGN_OFFSET_POS];
+    settings.magn_offset[1] = settings_array[SETTINGS_MAGN_OFFSET_POS + 1];
+    settings.magn_offset[2] = settings_array[SETTINGS_MAGN_OFFSET_POS + 2];
+    for (uint8_t axis = 0; axis < 3; axis++)
+    {
+        settings.magn_scale[axis].as_array[0] = settings_array[SETTINGS_MAGN_SCALE_POS + axis * 2];
+        settings.magn_scale[axis].as_array[1] = settings_array[SETTINGS_MAGN_SCALE_POS + axis * 2 + 1];
+    }
+    settings.magn_field_b = settings_array[SETTINGS_MAGN_FIELD_B_POS];
+    settings.magn_fit_err = settings_array[SETTINGS_MAGN_FIT_ERR_POS];
+    settings.magn_cal_quality = settings_array[SETTINGS_MAGN_CAL_QUALITY_POS] & 0x03;
+    settings.acc_offset[0] = settings_array[SETTINGS_ACC_OFFSET_POS];
+    settings.acc_offset[1] = settings_array[SETTINGS_ACC_OFFSET_POS + 1];
+    settings.acc_offset[2] = settings_array[SETTINGS_ACC_OFFSET_POS + 2];
+    settings.acc_cal_quality = settings_array[SETTINGS_ACC_CAL_QUALITY_POS] & 0x03;
+    settings.mag_declination = settings_array[SETTINGS_MAG_DECLINATION_POS];
 }
 
 
@@ -277,12 +287,22 @@ void settings_save_default(void)
     settings_array[SETTINGS_TIME_ZONE_MINUTE_POS] = 	SETTINGS_TIME_ZONE_MINUTE_DEFAULT;
     settings_array[SETTINGS_BL_LEVEL_POS] = 			SETTINGS_BL_LEVEL_DEFAULT;
     settings_array[SETTINGS_MUX_STATE_POS] = 			SETTINGS_MUX_STATE_DEFAULT;
-    settings_array[SETTINGS_MAGN_OFFSET_X_POS] = 		SETTINGS_MAGN_OFFSET_X_DEFAULT;
-    settings_array[SETTINGS_MAGN_OFFSET_Y_POS] = 		SETTINGS_MAGN_OFFSET_Y_DEFAULT;
-    settings_array[SETTINGS_MAGN_SCALE_X_POS] = 		SETTINGS_MAGN_SCALE_XL_DEFAULT;	//little-endian
-    settings_array[SETTINGS_MAGN_SCALE_X_POS + 1] =		SETTINGS_MAGN_SCALE_XM_DEFAULT;
-    settings_array[SETTINGS_MAGN_SCALE_Y_POS] = 		SETTINGS_MAGN_SCALE_YL_DEFAULT;
-    settings_array[SETTINGS_MAGN_SCALE_Y_POS + 1] = 	SETTINGS_MAGN_SCALE_YM_DEFAULT;
+    settings_array[SETTINGS_MAGN_OFFSET_POS] = 0;
+    settings_array[SETTINGS_MAGN_OFFSET_POS + 1] = 0;
+    settings_array[SETTINGS_MAGN_OFFSET_POS + 2] = 0;
+    for (uint8_t axis = 0; axis < 3; axis++)
+    {
+        settings_array[SETTINGS_MAGN_SCALE_POS + axis * 2] = SETTINGS_FLOAT_ONE_L_POS;
+        settings_array[SETTINGS_MAGN_SCALE_POS + axis * 2 + 1] = SETTINGS_FLOAT_ONE_H_POS;
+    }
+    settings_array[SETTINGS_MAGN_FIELD_B_POS] = 0;
+    settings_array[SETTINGS_MAGN_FIT_ERR_POS] = 1000;
+    settings_array[SETTINGS_MAGN_CAL_QUALITY_POS] = 0;
+    settings_array[SETTINGS_ACC_OFFSET_POS] = 0;
+    settings_array[SETTINGS_ACC_OFFSET_POS + 1] = 0;
+    settings_array[SETTINGS_ACC_OFFSET_POS + 2] = 0;
+    settings_array[SETTINGS_ACC_CAL_QUALITY_POS] = 0;
+    settings_array[SETTINGS_MAG_DECLINATION_POS] = 0;
 
     
     //write to flash
@@ -310,12 +330,22 @@ void settings_save(struct settings_struct *p_settings)
     settings_array[SETTINGS_TIME_ZONE_MINUTE_POS] = 	p_settings->time_zone_minute;
     settings_array[SETTINGS_BL_LEVEL_POS] = 			p_settings->bl_level_opt;
     settings_array[SETTINGS_MUX_STATE_POS] = 			p_settings->mux_state_opt;
-    settings_array[SETTINGS_MAGN_OFFSET_X_POS] = 		p_settings->magn_offset_x;
-    settings_array[SETTINGS_MAGN_OFFSET_Y_POS] = 		p_settings->magn_offset_y;
-    settings_array[SETTINGS_MAGN_SCALE_X_POS] = 		p_settings->magn_scale_x.as_array[0];
-    settings_array[SETTINGS_MAGN_SCALE_X_POS + 1] = 	p_settings->magn_scale_x.as_array[1];
-    settings_array[SETTINGS_MAGN_SCALE_Y_POS] = 		p_settings->magn_scale_y.as_array[0];
-    settings_array[SETTINGS_MAGN_SCALE_Y_POS + 1] = 	p_settings->magn_scale_y.as_array[1];
+    settings_array[SETTINGS_MAGN_OFFSET_POS] = settings.magn_offset[0];
+    settings_array[SETTINGS_MAGN_OFFSET_POS + 1] = settings.magn_offset[1];
+    settings_array[SETTINGS_MAGN_OFFSET_POS + 2] = settings.magn_offset[2];
+    for (uint8_t axis = 0; axis < 3; axis++)
+    {
+        settings_array[SETTINGS_MAGN_SCALE_POS + axis * 2] = settings.magn_scale[axis].as_array[0];
+        settings_array[SETTINGS_MAGN_SCALE_POS + axis * 2 + 1] = settings.magn_scale[axis].as_array[1];
+    }
+    settings_array[SETTINGS_MAGN_FIELD_B_POS] = settings.magn_field_b;
+    settings_array[SETTINGS_MAGN_FIT_ERR_POS] = settings.magn_fit_err;
+    settings_array[SETTINGS_MAGN_CAL_QUALITY_POS] = settings.magn_cal_quality;
+    settings_array[SETTINGS_ACC_OFFSET_POS] = settings.acc_offset[0];
+    settings_array[SETTINGS_ACC_OFFSET_POS + 1] = settings.acc_offset[1];
+    settings_array[SETTINGS_ACC_OFFSET_POS + 2] = settings.acc_offset[2];
+    settings_array[SETTINGS_ACC_CAL_QUALITY_POS] = settings.acc_cal_quality;
+    settings_array[SETTINGS_MAG_DECLINATION_POS] = settings.mag_declination;
     
     //write to flash
     write_flash_page(FLASH_SETTINGS_PAGE, &settings_array[0], SETTINGS_SIZE);

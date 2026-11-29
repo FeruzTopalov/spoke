@@ -22,6 +22,9 @@
 struct acc_data acceleration;
 struct mag_data magnetic_field;
 
+static int16_t acc_raw[3];
+static int16_t mag_raw[3];
+
 float acc_k = ACC_KALMAN_K;
 float mag_k = MAG_KALMAN_K;
 
@@ -86,10 +89,12 @@ void stop_magnetometer(void)
 
 void read_accel(void)
 {
-	int16_t acc_z_prev;
+	int16_t acc_prev[3];
 	uint8_t buf[6];
 
-	acc_z_prev = acceleration.acc_z.as_integer; //save for Kalman filter
+	acc_prev[0] = acceleration.acc_x.as_integer;
+	acc_prev[1] = acceleration.acc_y.as_integer;
+	acc_prev[2] = acceleration.acc_z.as_integer;
 
 	i2c_read_multiple(LSM303_ADDR_ACC, LSM303_REG_ACC_OUT_X_L_A, 6, buf);
 
@@ -100,34 +105,38 @@ void read_accel(void)
 	acceleration.acc_z.as_array[0] = buf[4];
 	acceleration.acc_z.as_array[1] = buf[5];
 
-	acceleration.acc_x.as_integer /= 16;	//signed shift right 4 bit, align 12 bit data in 16 bit wide type (HR bit must be 1 in CTRL_REG4_A to enable 12 bit result)
+	acceleration.acc_x.as_integer /= 16;
 	acceleration.acc_y.as_integer /= 16;
 	acceleration.acc_z.as_integer /= 16;
+	acceleration.acc_y.as_integer *= -1;
+	acceleration.acc_z.as_integer *= -1;
 
-	acceleration.acc_y.as_integer *= -1;	//invert Y and Z due to physical location of the sensor on the PCB
-	acceleration.acc_z.as_integer *= -1;	//after this correction and for the device in normal orientation: X - to the right, Y - forward, Z - up into face
+	acc_raw[0] = acceleration.acc_x.as_integer;
+	acc_raw[1] = acceleration.acc_y.as_integer;
+	acc_raw[2] = acceleration.acc_z.as_integer;
 
-	//Kalman filtration of Z axis because it is the only used
 	if (acc_first_run == 1)
 	{
-		acc_first_run = 0; //clear after first run; no changes to acc value
+		acc_first_run = 0;
 	}
-	else //not the first run, use prev value
+	else
 	{
-		acceleration.acc_z.as_integer = (int16_t)(acc_k * acceleration.acc_z.as_integer + (1 - acc_k) * acc_z_prev);
+		acceleration.acc_x.as_integer = (int16_t)(acc_k * acceleration.acc_x.as_integer + (1.0f - acc_k) * acc_prev[0]);
+		acceleration.acc_y.as_integer = (int16_t)(acc_k * acceleration.acc_y.as_integer + (1.0f - acc_k) * acc_prev[1]);
+		acceleration.acc_z.as_integer = (int16_t)(acc_k * acceleration.acc_z.as_integer + (1.0f - acc_k) * acc_prev[2]);
 	}
 }
 
 
 
-void read_magn(void)
+uint8_t read_magn(void)
 {
-	int16_t mag_x_prev;
-	int16_t mag_y_prev;
+	int16_t mag_prev[3];
 	uint8_t buf[6];
 
-	mag_x_prev = magnetic_field.mag_x.as_integer;
-	mag_y_prev = magnetic_field.mag_y.as_integer;
+	mag_prev[0] = magnetic_field.mag_x.as_integer;
+	mag_prev[1] = magnetic_field.mag_y.as_integer;
+	mag_prev[2] = magnetic_field.mag_z.as_integer;
 
 	i2c_read_multiple(LSM303_ADDR_MAG, LSM303_REG_MAG_OUT_X_H_M, 6, buf);
 
@@ -138,34 +147,30 @@ void read_magn(void)
 	magnetic_field.mag_y.as_array[1] = buf[4];
 	magnetic_field.mag_y.as_array[0] = buf[5];
 
-	magnetic_field.mag_z.as_integer *= -1;	//invert Y and Z due to physical location of the sensor on the PCB
-	magnetic_field.mag_y.as_integer *= -1;	//after this correction and for the device in normal orientation: X - to the right, Y - forward, Z - up into face
+	magnetic_field.mag_z.as_integer *= -1;
+	magnetic_field.mag_y.as_integer *= -1;
 
-	//Kalman filtration of X and Y axes because they are only used
-	if (mag_first_run == 1)
-	{
-		mag_first_run = 0; //clear after first run; no changes to mag values
-	}
-	else //not the first run, use prev value
-	{
-		magnetic_field.mag_x.as_integer = (int16_t)(mag_k * magnetic_field.mag_x.as_integer + (1 - mag_k) * mag_x_prev);
-		magnetic_field.mag_y.as_integer = (int16_t)(mag_k * magnetic_field.mag_y.as_integer + (1 - mag_k) * mag_y_prev);
-	}
-}
+	mag_raw[0] = magnetic_field.mag_x.as_integer;
+	mag_raw[1] = magnetic_field.mag_y.as_integer;
+	mag_raw[2] = magnetic_field.mag_z.as_integer;
 
-
-
-uint8_t is_horizontal(void)
-{
-	read_accel();
-	if (acceleration.acc_z.as_integer > ACC_HORIZ_THRS)
-	{
-		return 1;
-	}
-	else
+	if ((mag_raw[0] == -4096) || (mag_raw[1] == -4096) || (mag_raw[2] == -4096))
 	{
 		return 0;
 	}
+
+	if (mag_first_run == 1)
+	{
+		mag_first_run = 0;
+	}
+	else
+	{
+		magnetic_field.mag_x.as_integer = (int16_t)(mag_k * magnetic_field.mag_x.as_integer + (1.0f - mag_k) * mag_prev[0]);
+		magnetic_field.mag_y.as_integer = (int16_t)(mag_k * magnetic_field.mag_y.as_integer + (1.0f - mag_k) * mag_prev[1]);
+		magnetic_field.mag_z.as_integer = (int16_t)(mag_k * magnetic_field.mag_z.as_integer + (1.0f - mag_k) * mag_prev[2]);
+	}
+
+	return 1;
 }
 
 
@@ -188,4 +193,18 @@ struct acc_data *get_acceleration(void)
 struct mag_data *get_magnetic_field(void)
 {
 	return &magnetic_field;
+}
+
+
+
+const int16_t *get_acc_raw(void)
+{
+	return acc_raw;
+}
+
+
+
+const int16_t *get_mag_raw(void)
+{
+	return mag_raw;
 }

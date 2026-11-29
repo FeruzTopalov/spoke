@@ -16,11 +16,12 @@ uint8_t init_magnetometer(void);
 void start_magnetometer(void);
 void stop_magnetometer(void);
 void read_accel(void);
-void read_magn(void);
-uint8_t is_horizontal(void);
+uint8_t read_magn(void);
 void sensors_mark_as_first_run(void);
 struct acc_data *get_acceleration(void);
 struct mag_data *get_magnetic_field(void);
+const int16_t *get_acc_raw(void);
+const int16_t *get_mag_raw(void);
 
 
 

@@ -121,21 +121,20 @@ struct settings_struct
 
     uint8_t mux_state_opt;				//Console MUX state, also corresponds to the MUX pin state
 
-    int16_t magn_offset_x;				//magnetometer offset X for hard iron compensation
-
-    int16_t magn_offset_y;				//magnetometer offset Y for hard iron compensation
+    int16_t magn_offset[3];
 
 	union
 	{
-		float as_float;         		//magnetometer scale X for soft iron compensation
+		float as_float;
 		uint16_t as_array[2];
-	} magn_scale_x;
+	} magn_scale[3];
 
-	union
-	{
-		float as_float;         		//magnetometer scale Y for soft iron compensation
-		uint16_t as_array[2];
-	} magn_scale_y;
+	int16_t magn_field_b;
+	uint16_t magn_fit_err;
+	uint8_t magn_cal_quality;
+	int16_t acc_offset[3];
+	uint8_t acc_cal_quality;
+	int16_t mag_declination;
 };
 
 
